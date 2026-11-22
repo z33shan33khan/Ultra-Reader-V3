@@ -129,9 +129,11 @@ main{max-width:980px;margin:0 auto;padding:18px 18px 130px;display:flex;flex-dir
 .url-row input{flex:1;min-width:180px}
 .chapter-row{display:flex;align-items:center;gap:10px;animation:fadeUp .5s .12s ease both}
 .chapter-row .ch-title{flex:1;text-align:center;font-family:'Literata',serif;font-size:14px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* Page-jump dropdown attached to the chapter row */
+/* Page-jump dropdown: hosted on <body> as position:fixed (JS-placed) so no
+   ancestor stacking context (the chapter row's fadeUp) or later sibling —
+   stats/progress rows, the reader card — can ever paint over it. */
 .pgwrap{position:relative;flex:0 0 auto}
-.pgpop{position:absolute;top:calc(100% + 8px);left:50%;translate:-50% 0;z-index:70;
+.pgpop{position:fixed;left:0;top:0;z-index:500;translate:-50% 0;
   width:min(320px,calc(100vw - 24px));max-height:min(52vh,360px);overflow:auto;
   background:var(--overlay);border:1px solid var(--line2);border-radius:12px;padding:6px;
   box-shadow:0 14px 40px rgba(0,0,0,.45);display:none}
@@ -1828,11 +1830,22 @@ function renderPageJump(){
   if(pop && pop.classList.contains("on")) $("pgPopList").innerHTML = pagesListHtml();
 }
 function closePageJump(){ const p = $("pgPop"); if(p) p.classList.remove("on"); }
+function positionPageJump(){
+  const pop = $("pgPop"), btn = $("btnPageJump");
+  if(!pop || !btn || !pop.classList.contains("on")) return;
+  const r = btn.getBoundingClientRect();
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  const cx = Math.min(Math.max(r.left + r.width / 2, w / 2 + 8), Math.max(w / 2 + 8, innerWidth - w / 2 - 8));
+  let top = r.bottom + 8;
+  if(top + h > innerHeight - 8) top = Math.max(8, r.top - 8 - h); /* flip up if no room below */
+  pop.style.left = cx + "px";
+  pop.style.top = top + "px";
+}
 function togglePageJump(){
   const pop = $("pgPop");
   if(!pop) return;
   if(pop.classList.contains("on")) pop.classList.remove("on");
-  else{ $("pgPopList").innerHTML = pagesListHtml(); pop.classList.add("on"); }
+  else{ $("pgPopList").innerHTML = pagesListHtml(); pop.classList.add("on"); positionPageJump(); }
 }
 function chapterPct(i){
   if(i < S.chapterIdx) return 100;
@@ -5540,7 +5553,10 @@ function init(){
     if(e.key === "Enter"){ e.preventDefault(); saveRename(); }
   });
   $("btnEditCh").onclick = () => { if(S.book) openRenameChapter(S.book.id, S.chapterIdx); };
-  /* Page-jump dropdown in the chapter row */
+  /* Page-jump dropdown in the chapter row. The popover is hosted on <body>
+     (position:fixed, JS-placed) so the chapter row's fadeUp stacking context
+     and the later stats/progress/reader-card siblings can't paint over it. */
+  document.body.appendChild($("pgPop"));
   $("btnPageJump").onclick = e => { e.stopPropagation(); togglePageJump(); };
   $("pgPop").onclick = e => {
     e.stopPropagation();
@@ -5548,6 +5564,9 @@ function init(){
     if(b){ closePageJump(); goToPage(+b.dataset.page); }
   };
   document.addEventListener("click", closePageJump);
+  /* keep it glued to the button while any area scrolls or the window resizes */
+  addEventListener("scroll", positionPageJump, true);
+  addEventListener("resize", positionPageJump);
   $("docSub").onclick = () => { if(S.book) openRenameBook(S.book.id); };
   document.querySelectorAll(".modal").forEach(m => m.addEventListener("click", e => { if(e.target === m) closeModals(); }));
   $("btnOpenRead").onclick = () => {
