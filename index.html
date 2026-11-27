@@ -2355,10 +2355,10 @@ function neuralSynth(text){
 /* Bring the engine up before the first tap so a ~60 MB Piper model or the
    41 MB Kitten model isn't prepared while the user waits on "generating…". */
 let neuralWarmKey = null;
-function neuralWarmUp(){
+function neuralWarmUp(explicit){
   if(!isNeuralVoice()) return;
   const key = String(S.settings.voiceURI || "");
-  if(neuralWarmKey === key) return;
+  if(neuralWarmKey === key && !explicit) return;
   neuralWarmKey = key;
   const fail = () => { neuralWarmKey = null; };
   /* Synthesize the batches waiting at the current position as soon as the
@@ -2372,11 +2372,21 @@ function neuralWarmUp(){
     else neuralPrefetch(null);
   };
   if(isPiperVoice()) window.PiperBridge.load(neuralVoiceId()).then(ready).catch(fail);
-  /* Never start Kitten's ~40 MB download behind the user's back — the voice
-     picker downloads it with visible progress first. Only once the model is
-     known to be on disk do we bring the session up and start making audio. */
+  /* Never start Kitten's ~45 MB download behind the user's back on page load —
+     the voice picker and an explicit choice in the dropdown own that, with
+     visible progress. Only once the model is known to be on disk do we bring
+     the session up and start making audio. */
   else window.KittenBridge.cached()
-    .then(ok => ok ? window.KittenBridge.load().then(() => true) : false)
+    .then(ok => {
+      if(!ok && !explicit) return false;
+      if(!ok){
+        setStatus("Downloading the Kitten voice… (one time)");
+        return window.KittenBridge.load(p => {
+          if(p && p.total) setStatus("Downloading the Kitten voice… " + Math.round(p.loaded * 100 / p.total) + "%");
+        }).then(() => true);
+      }
+      return window.KittenBridge.load().then(() => true);
+    })
     .then(ok => { if(ok) ready(); })
     .catch(fail);
 }
@@ -2466,7 +2476,14 @@ async function neuralSpeak(batch, g, startIdx, retry){
   const u = batch.units && batch.units[0];
   if(u) highlightUnit(u, u.start || 0);
   updateStats();
-  setStatus(neuralLabel() + ": generating…");
+  /* First use has to fetch ~45 MB before any audio exists. Say so instead of
+     claiming to be generating speech, which looks like a hang. */
+  if(isKittenVoice() && window.KittenBridge){
+    const ks = KittenBridge.stats();
+    if(ks && ks.warming) setStatus("Preparing the Kitten voice…");
+    else if(ks && !ks.pool) setStatus("Downloading the Kitten voice… (one time)");
+    else setStatus(neuralLabel() + ": generating…");
+  } else setStatus(neuralLabel() + ": generating…");
   let wav = null;
   const qi = neuralQueue.findIndex(q => q.page === S.pageIdx && (q.start === startIdx || q.text === batch.spoken));
   if(qi >= 0){
@@ -5925,7 +5942,7 @@ function init(){
     const nowK = String(S.settings.voiceURI || "").startsWith("kitten:");
     saveSettings(); renderNeuralVoices();
     if(wasK !== nowK){ rebuildUnitsForVoice(); renderPage(); }
-    if(isNeuralVoice()) neuralWarmUp();
+    if(isNeuralVoice()) neuralWarmUp(true);
     if(S.playing && !S.paused) restartSpeech();
   };
   $("speechLang").onchange = e => { voiceFallbackURI = ""; S.settings.speechLang = e.target.value; saveSettings(); if(S.playing && !S.paused) restartSpeech(); };
