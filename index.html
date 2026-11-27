@@ -12,6 +12,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+<!-- Offline neural TTS engines (Kitten TTS Micro + Piper). Deferred modules:
+     they publish window.KittenBridge / window.PiperBridge once parsed, and the
+     UI retries until they appear. -->
+<script type="module" src="js/piper.js?v=1"></script>
+<script type="module" src="js/kitten.js?v=10"></script>
 <link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!-- CJK / Urdu / Arabic fonts are heavy: load them without blocking first paint -->
 <link href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400..700&family=Noto+Serif+SC:wght@400;600&family=Noto+Sans+JP:wght@400;500;700&family=Amiri:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -148,16 +153,29 @@ main{max-width:980px;margin:0 auto;padding:18px 18px 130px;display:flex;flex-dir
 .speed-dial button{background:var(--surface2);border:1px solid var(--line2);border-radius:12px;padding:14px 10px;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;font:inherit;font-size:12px;font-weight:600;color:var(--text);transition:.15s}
 .speed-dial button:hover{border-color:var(--amber);transform:translateY(-1px);box-shadow:0 4px 14px var(--glow)}
 .speed-dial .sd-icon{font-size:24px}
+/* Kindle-style reading page: a paper sheet with a comfortable measure, soft
+   page edges and no decorative chrome — the theme (dark / sepia / light)
+   decides the paper and ink, everything else stays out of the way. */
 .reader-card{
   --reading-bg:#050505;--reading-text:#fff;
-  background:var(--reading-bg);border:1px solid var(--line);border-radius:18px;
-  padding:44px 48px;box-shadow:0 18px 50px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.04);
+  background:var(--reading-bg);
+  border:1px solid color-mix(in srgb, var(--reading-text) 13%, transparent);
+  border-radius:14px;
+  padding:40px clamp(20px,5vw,66px) 52px;
+  box-shadow:0 1px 2px rgba(0,0,0,.34), 0 24px 64px rgba(0,0,0,.30);
   animation:fadeUp .55s .2s ease both;position:relative;overflow:hidden;
   scroll-margin-top:calc(var(--reading-stack-height,140px) + 16px);
 }
-.reader-card::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--amber),var(--jade),var(--cinnabar));opacity:.75}
-#chapterHeading{font-family:'Literata',serif;font-size:24px;font-weight:600;margin-bottom:22px;line-height:1.35;color:var(--reading-text)}
-#content{font-family:'Literata',Georgia,serif;font-size:19px;line-height:1.88;color:var(--reading-text)}
+/* Subtle page edges: a hairline at the top plus soft inner shading down the
+   sides, so the sheet reads as a page rather than a floating panel. */
+.reader-card::before{content:"";position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--reading-text) 24%,transparent),transparent)}
+.reader-card::after{content:"";position:absolute;inset:0;pointer-events:none;
+  box-shadow:inset 15px 0 24px -19px color-mix(in srgb,var(--reading-text) 42%,transparent),
+             inset -15px 0 24px -19px color-mix(in srgb,var(--reading-text) 42%,transparent)}
+/* Comfortable column: ~70 characters per line, centred in the sheet. */
+#chapterHeading,#content{max-width:42rem;margin-left:auto;margin-right:auto}
+#chapterHeading{font-family:'Literata',serif;font-size:24px;font-weight:600;margin-bottom:24px;line-height:1.35;color:var(--reading-text)}
+#content{font-family:'Literata',Georgia,serif;font-size:19px;line-height:1.75;color:var(--reading-text);letter-spacing:.002em}
 #content p{contain:layout style;margin:0 0 1.15em;border-left:3px solid transparent;padding-left:10px;margin-left:-13px;border-radius:4px;transition:background .25s,border-color .25s}
 #content p:last-child{margin-bottom:0}
 #content .sent{border-radius:4px;transition:background .15s ease;padding:2px 3px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
@@ -173,6 +191,12 @@ main{max-width:980px;margin:0 auto;padding:18px 18px 130px;display:flex;flex-dir
 #content .hl-w,#content .hl-s,#content p.hl-p{color:var(--hl-text,inherit)}
 #content .empty{color:var(--reading-text);opacity:.65;font-style:italic}
 .reader-color-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+/* Quick page-theme buttons sitting directly on the reading area; they stay in
+   sync with the Settings > Reading colors dropdown. */
+.theme-row{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.theme-row .tr-label{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.theme-btn{font-size:12px;padding:5px 11px}
+.theme-btn.active{border-color:var(--amber);color:var(--amber2);background:color-mix(in srgb,var(--amber) 14%,var(--surface))}
 .reader-color-pair input[type=color]{width:100%;height:38px;padding:3px;border:1px solid var(--line2);border-radius:8px;background:var(--surface2);cursor:pointer}
 .transport{
   position:fixed;bottom:16px;left:50%;translate:-50% 0;z-index:40;
@@ -251,6 +275,23 @@ footer{max-width:980px;margin:0 auto;padding:0 18px 26px;display:flex;align-item
 .rate-presets button{font:inherit;font-size:11.5px;font-weight:600;padding:4px 9px;border-radius:7px;border:1px solid var(--line2);background:var(--surface2);color:var(--muted);cursor:pointer;transition:.15s}
 .rate-presets button:hover,.rate-presets button.active{color:var(--amber);border-color:var(--amber)}
 .val-badge{font-size:12px;font-weight:700;color:var(--amber);background:var(--surface2);border:1px solid var(--line2);border-radius:7px;padding:4px 9px;white-space:nowrap}
+/* Offline neural voice picker (Kitten TTS + Piper) */
+.piper-filter{display:flex;gap:5px;margin:7px 0 6px}
+.piper-filter input,.piper-filter select{background:var(--surface);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:6px 9px;font:inherit;font-size:12.5px}
+.piper-filter input{flex:1;min-width:0}
+.piper-filter select{flex:1.6;min-width:0}
+.piper-grid{display:flex;flex-direction:column;gap:5px;max-height:300px;overflow-y:auto;padding-right:2px}
+.piper-row{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;transition:border-color .15s, background .15s}
+.piper-row:hover{border-color:var(--line2)}
+.piper-row.active{border-color:var(--amber);background:color-mix(in srgb,var(--amber) 12%,var(--surface))}
+.piper-row .pv-main{min-width:0;flex:1}
+.piper-row .pv-main b{display:block;font-size:12.5px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.piper-row .pv-main span{font-size:10.5px;color:var(--muted)}
+.piper-row .pv-g{font-size:15px;color:var(--amber2);flex:0 0 auto}
+.piper-row .pv-btn{flex:0 0 auto;background:transparent;border:1px solid var(--line);border-radius:8px;color:var(--muted);font-size:11px;padding:4px 8px;cursor:pointer}
+.piper-row .pv-btn:hover{border-color:var(--amber);color:var(--amber2)}
+.piper-row .pv-btn.done{color:#7bc47f}
+.piper-row .pv-btn.busy{opacity:.6;pointer-events:none}
 .check-row{display:flex;align-items:center;gap:9px;font-size:13.5px;color:var(--text);cursor:pointer}
 .divider{height:1px;background:linear-gradient(90deg,transparent,var(--line2),transparent);margin:4px 0}
 .list{display:flex;flex-direction:column;gap:7px}
@@ -625,7 +666,7 @@ body.reading-active header{height:0;min-height:0;padding-top:0;padding-bottom:0;
 body.reading-active #readingHud{top:calc(env(safe-area-inset-top,0px) + 8px)}
 body.pip-window .hud-title,body.pip-window .hud-ch{max-width:32vw}
 
-/* ---------- Reading environment: cinema lights-off, full screen, pop-out ---------- */
+/* ---------- Reading environment: full screen, pop-out ---------- */
 header,.mode-row,#chapterRow,#autoRow,#statsRow,#progressRow,#cinemaRow,footer{transition:opacity .5s ease,filter .5s ease}
 body.cinema{background:#060504}
 body.cinema header,body.cinema .mode-row,body.cinema #chapterRow,body.cinema #autoRow,body.cinema #statsRow,body.cinema #progressRow,body.cinema #cinemaRow,body.cinema footer{opacity:.13;filter:saturate(.35);pointer-events:none}
@@ -633,7 +674,6 @@ body.reading-active header{transition:height .35s ease,padding .35s ease,border-
 body.cinema.reading-active header{opacity:0}
 body.cinema .reader-card{border-color:color-mix(in srgb,var(--amber) 26%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--amber) 10%,transparent),0 30px 90px rgba(0,0,0,.85)}
 .cinema-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.cinema-auto{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);margin-left:auto;cursor:pointer;user-select:none}
 .btn.active{border-color:var(--amber);color:var(--amber2);background:color-mix(in srgb,var(--amber) 12%,var(--surface))}
 #cinemaBar{position:fixed;top:calc(var(--headerH,66px) + 92px);left:50%;translate:-50% 0;z-index:56;display:flex;gap:6px;padding:5px;border-radius:999px;
   background:color-mix(in srgb,var(--overlay) 96%,transparent);
@@ -719,10 +759,8 @@ body.pip-window .reader-card{margin:54px auto 96px;max-width:900px;width:calc(10
       <span class="pg" id="pageInfo">Page 1 / 1</span>
     </div>
     <div class="cinema-row" id="cinemaRow">
-      <button class="btn small" id="btnCineTab" title="Lights-off reading in this tab">🕯 Lights off</button>
       <button class="btn small" id="btnCineFull" title="Reading environment across the full screen">⛶ Full screen</button>
       <button class="btn small" id="btnCinePip" title="Reading environment in a resizable pop-out window that stays on top">⧉ Pop-out</button>
-      <label class="cinema-auto"><input type="checkbox" id="cinemaAuto" checked> Auto with play</label>
     </div>
     <div class="progress-row" id="progressRow" hidden>
       <div class="rprog">
@@ -733,6 +771,12 @@ body.pip-window .reader-card{margin:54px auto 96px;max-width:900px;width:calc(10
         <div class="rp-top"><span>Chapter progress</span><b id="chPct">0%</b></div>
         <div class="mini-track"><div class="mini-fill" id="chFill"></div></div>
       </div>
+    </div>
+    <div class="theme-row" id="themeRow" role="group" aria-label="Reading theme">
+      <span class="tr-label">Page</span>
+      <button class="btn small theme-btn" data-rt="light" title="Light paper">☀ Light</button>
+      <button class="btn small theme-btn" data-rt="sepia" title="Sepia paper">📖 Sepia</button>
+      <button class="btn small theme-btn" data-rt="dark" title="Dark paper">🌙 Dark</button>
     </div>
     <div class="reader-card" id="readerCard">
       <h2 id="chapterHeading"></h2>
@@ -780,7 +824,7 @@ body.pip-window .reader-card{margin:54px auto 96px;max-width:900px;width:calc(10
 </main>
 
 <div id="cinemaBar">
-  <button class="btn small" id="btnCinemaExit" title="Turn the lights back on">✕ Lights on</button>
+  <button class="btn small" id="btnCinemaExit" title="Leave the reading environment">✕ Exit</button>
   <button class="btn small" id="btnCineFullBar" title="Reading environment in full screen">⛶ Full screen</button>
   <button class="btn small" id="btnCinePipBar" title="Reading environment in a pop-out window">⧉ Pop-out</button>
 </div>
@@ -855,6 +899,25 @@ body.pip-window .reader-card{margin:54px auto 96px;max-width:900px;width:calc(10
       <div class="divider"></div>
       <div><label class="lbl" for="voiceSelect">Voice</label>
         <select id="voiceSelect"><option>Loading voices...</option></select></div>
+
+      <div class="divider"></div>
+      <div>
+        <div class="fix-head" style="margin-bottom:7px"><label class="lbl">🐾 Offline neural voices <span class="badge new">Kitten · Piper</span></label></div>
+
+        <p class="hint" style="margin:0 0 6px"><b>🐱 Kitten TTS Micro</b> — a 40M-parameter model that runs on your device. Eight voices, one 41&nbsp;MB download, then it works with no connection.</p>
+        <div class="piper-grid" id="kittenVoices"></div>
+        <p class="hint" id="kittenStatus" style="margin-top:7px">Tap a voice to download the model once — every Kitten voice shares it.</p>
+
+        <div class="divider" style="margin:11px 0 9px"></div>
+
+        <p class="hint" style="margin:0 0 6px"><b>🤖 Piper</b> — free neural voices in 50+ languages, including Urdu 🇵🇰.</p>
+        <div class="piper-filter">
+          <select id="piperLang"><option value="">🌐 Select your language…</option></select>
+          <input id="piperSearch" type="search" placeholder="Search voices…" autocomplete="off">
+        </div>
+        <div class="piper-grid" id="piperVoices"></div>
+        <p class="hint" id="piperStatus" style="margin-top:7px">Pick your language above, tap a voice to download it once, then it works offline forever.</p>
+      </div>
 
       <div><label class="lbl">Speed</label>
         <div class="field-row"><input type="range" id="rateRange" min="0.5" max="3" step="0.05" value="1"><span class="val-badge" id="rateVal">1.00×</span></div>
@@ -1611,13 +1674,24 @@ function splitSentences(text){
   }
   return res;
 }
-function chunkSentence(s){
-  if(s.text.length <= 230) return [s];
+/* Kitten's batches are capped to one short unit, so its units are built short
+   to match; every other engine keeps the long ones it has always had. */
+function unitMaxLen(){
+  return String(S.settings.voiceURI || "").startsWith("kitten:") ? 44 : 230;
+}
+function chunkSentence(s, maxLen){
+  const cap = maxLen || 230;
+  if(s.text.length <= cap) return [s];
   const chunks = [], text = s.text; let i = 0;
-  while(text.length - i > 230){
+  /* Windows scale with the cap; at the default 230 they land on exactly the
+     80/210/220 the long-sentence splitter has always used. */
+  const from = Math.max(16, cap - 150);
+  const to = cap - Math.min(20, Math.max(4, Math.round(cap * 0.1)));
+  const spaceAt = cap - 10;
+  while(text.length - i > cap){
     let cut = -1;
-    for(let k = i + 210; k > i + 80; k--){ if(",;:，；、".includes(text[k])){ cut = k + 1; break; } }
-    if(cut < 0){ cut = text.lastIndexOf(" ", i + 220); cut = cut > i ? cut + 1 : i + 220; }
+    for(let k = i + to; k > i + from; k--){ if(",;:，；、".includes(text[k])){ cut = k + 1; break; } }
+    if(cut < 0){ cut = text.lastIndexOf(" ", i + spaceAt); cut = cut > i ? cut + 1 : i + spaceAt; }
     chunks.push({text:text.slice(i, cut), start:s.start + i, end:s.start + cut});
     i = cut;
   }
@@ -1666,7 +1740,13 @@ function buildPages(){
     const sents = splitSentences(text).map(s => ({...s, sid:sid++}));
     const p = {text, sents, idx:cur.paras.length};
     cur.paras.push(p);
-    for(const s of sents) for(const c of chunkSentence(s)){
+    /* Kitten Micro gets short units on purpose: a batch can only be as small
+       as the unit it starts in, and the pool can only synthesize about a
+       quarter of real time per worker — so a 230-character first sentence
+       would cost the reader forty seconds of silence before the first word.
+       Other engines keep the long units they have always had. */
+    const unitMax = unitMaxLen();
+    for(const s of sents) for(const c of chunkSentence(s, unitMax)){
       const u = {p:p.idx, sid:s.sid, text:c.text, start:c.start, end:c.end, w:countWords(c.text)};
       cur.units.push(u); cur.words += u.w; cur.cum.push(cur.words);
     }
@@ -1694,11 +1774,26 @@ function rebuildPageUnits(page){
   let sid = 0; page.units = []; page.words = 0; page.cum = [];
   for(const p of page.paras){
     p.sents = splitSentences(effText(p)).map(s => ({...s, sid:sid++}));
-    for(const s of p.sents) for(const c of chunkSentence(s)){
+    for(const s of p.sents) for(const c of chunkSentence(s, unitMaxLen())){
       const u = {p:p.idx, sid:s.sid, text:c.text, start:c.start, end:c.end, w:countWords(c.text)};
       page.units.push(u); page.words += u.w; page.cum.push(page.words);
     }
   }
+}
+/* Switching to or from Kitten changes how finely a page is cut into units.
+   Rebuild them and land back on the same place in the text, so picking a voice
+   never makes the reader jump. */
+function rebuildUnitsForVoice(){
+  try{
+    if(!S.book || !S.pages.length) return;
+    const page = S.pages[S.pageIdx];
+    const u = page && page.units[pos.u];
+    const p = u ? u.p : -1, off = u ? (u.start || 0) : 0;
+    for(const pg of S.pages) rebuildPageUnits(pg);
+    let i = 0;
+    while(i < page.units.length && (page.units[i].p < p || (page.units[i].p === p && page.units[i].start <= off))) i++;
+    pos.u = Math.max(0, Math.min(i - 1, Math.max(0, page.units.length - 1)));
+  }catch(e){}
 }
 function renderPage(){
   renderGen++;
@@ -2204,6 +2299,7 @@ function restartSpeech(){
   gen++; const g = gen;
   stopHlFallback();
   clearInterval(keepAliveTimer); keepAliveTimer = null;
+  neuralStop();
   googleStop();
   clearTimeout(boundaryTimer);
   const active = speechSynthesis.speaking || speechSynthesis.pending;
@@ -2212,6 +2308,256 @@ function restartSpeech(){
   // Speaking straight from the tap keeps Android's speech engine happy.
   if(active) setTimeout(start, isMobileSpeech ? 260 : 60);
   else start();
+}
+/* ---------- Offline neural voices: Kitten TTS Micro + Piper ----------
+   Both engines share one pipeline because their contract is identical: text
+   in, WAV blob out, inference serialized in a worker, model downloaded once
+   and then played offline forever. Playback reuses Google's audio-anchored
+   highlight clock, so position tracks the WAV exactly. */
+function isPiperVoice(){ return String(S.settings.voiceURI || "").startsWith("piper:") && !!window.PiperBridge; }
+function isKittenVoice(){ return String(S.settings.voiceURI || "").startsWith("kitten:") && !!window.KittenBridge; }
+function isNeuralVoice(){ return isPiperVoice() || isKittenVoice(); }
+function neuralVoiceId(){ return String(S.settings.voiceURI || "").split(":").slice(1).join(":"); }
+function neuralLabel(){ return isPiperVoice() ? "Piper" : "Kitten TTS"; }
+let neuralAudio = null, neuralAudioUrl = null;
+let neuralQueue = [], neuralQueuedEnd = -1, neuralQueuedPage = -1, neuralQueuedChapter = -1;
+let neuralPrefetchWaiting = false;
+function neuralStop(){
+  if(neuralAudio){
+    const a = neuralAudio; neuralAudio = null;
+    try{ a.pause(); }catch(e){}
+    try{ a.removeAttribute("src"); }catch(e){}
+  }
+  if(neuralAudioUrl){ try{ URL.revokeObjectURL(neuralAudioUrl); }catch(e){} neuralAudioUrl = null; }
+  /* The batches waiting in the queue are exactly what playback is about to ask
+     for. Clearing them here meant every restart — the tap on Play, a pause and
+     resume, a rate change — threw away audio the pool had already paid for and
+     charged the whole inference again, which is where both the slow start and
+     the long silences came from. They only go stale when the page does. The
+     queue now reaches a page or two ahead, so a page turn alone no longer
+     invalidates it — only leaving the chapter does. */
+  const chIdx = S.book ? S.chapterIdx : -1;
+  if(neuralQueuedChapter !== chIdx){
+    neuralQueue = []; neuralQueuedEnd = -1;
+    /* Text from another chapter is wanted by nobody; let the pool have the
+       slots back instead of finishing synthesis nobody will play. */
+    if(isKittenVoice() && window.KittenBridge && KittenBridge.cancel) KittenBridge.cancel();
+  }
+  neuralQueuedPage = S.pageIdx;
+  neuralQueuedChapter = chIdx;
+}
+function neuralSynth(text){
+  if(isPiperVoice()) return window.PiperBridge.speak(text, neuralVoiceId());
+  /* Speed stays at 1.0 and the element's playbackRate carries the setting —
+     same calibration and live-rate path as the other engines. */
+  return window.KittenBridge.speak(text, neuralVoiceId(), 1);
+}
+/* Bring the engine up before the first tap so a ~60 MB Piper model or the
+   41 MB Kitten model isn't prepared while the user waits on "generating…". */
+let neuralWarmKey = null;
+function neuralWarmUp(){
+  if(!isNeuralVoice()) return;
+  const key = String(S.settings.voiceURI || "");
+  if(neuralWarmKey === key) return;
+  neuralWarmKey = key;
+  const fail = () => { neuralWarmKey = null; };
+  /* Synthesize the batches waiting at the current position as soon as the
+     engine is up, so pressing play finds audio already made instead of
+     sitting through the first inference. Kitten waits for the *whole* pool:
+     starting earlier would have the jobs fighting the sessions that are still
+     being built. */
+  const ready = () => {
+    if(!isNeuralVoice()) return;
+    if(isKittenVoice()) window.KittenBridge.whenWarm(() => { if(isNeuralVoice()) neuralPrefetch(null); });
+    else neuralPrefetch(null);
+  };
+  if(isPiperVoice()) window.PiperBridge.load(neuralVoiceId()).then(ready).catch(fail);
+  /* Never start Kitten's ~40 MB download behind the user's back — the voice
+     picker downloads it with visible progress first. Only once the model is
+     known to be on disk do we bring the session up and start making audio. */
+  else window.KittenBridge.cached()
+    .then(ok => ok ? window.KittenBridge.load().then(() => true) : false)
+    .then(ok => { if(ok) ready(); })
+    .catch(fail);
+}
+/* Keep up to three batches synthesized ahead of playback so slow inference
+   never leaves a silent gap between sentences. Entries are keyed by their
+   exact position (page + start): text dedupe drops repeated paragraphs, and a
+   whitespace batch must not kill the queue. The bridges serialize inference. */
+function neuralPrefetch(batch){
+  try{
+    if(!isNeuralVoice()) return;
+    /* Prefetching is an optimisation for an engine that is already up. Queuing
+       work with no session behind it would make the pool go and download the
+       model in the background, and the voice picker owns that download — with
+       visible progress. While the pool is still being *built*, the same queue
+       would instead compete with session startup and stretch the first words
+       out over a minute, so it waits for the whole pool. */
+    if(isKittenVoice()){
+      const s = window.KittenBridge ? KittenBridge.stats() : null;
+      /* No session yet, or sessions still being built — either way the queue
+         would only compete with startup instead of getting ahead of playback.
+         Book-open and voice-select both arrive before the pool is up, so come
+         back when it is rather than waiting to be asked again. */
+      if(!s || !s.pool || s.warming){
+        if(!neuralPrefetchWaiting && window.KittenBridge && KittenBridge.whenWarm && (s && (s.pool || s.warming))){
+          neuralPrefetchWaiting = true;
+          KittenBridge.whenWarm(() => { neuralPrefetchWaiting = false; if(isNeuralVoice()) neuralPrefetch(null); });
+        }
+        return;
+      }
+    }
+    const page = S.pages[S.pageIdx];
+    if(!page) return;
+    /* A new chapter rebuilt the pages, so every queued batch belongs to text
+       that no longer exists — drop it before it can be handed to playback. */
+    const chIdx = S.book ? S.chapterIdx : -1;
+    if(neuralQueuedChapter !== chIdx){
+      neuralQueue = []; neuralQueuedEnd = -1;
+      if(isKittenVoice() && window.KittenBridge && KittenBridge.cancel) KittenBridge.cancel();
+      neuralQueuedChapter = chIdx;
+    }
+    /* Batches from pages the reader has already left are spent. Entries for
+       pages still ahead are exactly what the next page turn will ask for, so
+       they stay — that is what stops every turn from starting cold. */
+    if(neuralQueue.length) neuralQueue = neuralQueue.filter(q => q.page > S.pageIdx || (q.page === S.pageIdx && q.end >= pos.u));
+    neuralQueuedPage = S.pageIdx;
+    /* The frontier comes from the entries themselves, so it stays correct
+       across a page turn instead of carrying the old page's index over. */
+    let frontier = -1;
+    for(const q of neuralQueue) if(q.page === S.pageIdx && q.end > frontier) frontier = q.end;
+    neuralQueuedEnd = frontier;
+    /* Kitten Micro produces about a quarter of real time per worker, so its
+       queue runs deeper — that buffer is what keeps the pool saturated and
+       playback gap-free while the pool catches up. */
+    const depth = isKittenVoice() ? 8 : 3;
+    let p = S.pageIdx;
+    let idx = Math.max(batch ? batch.endIndex + 1 : pos.u, neuralQueuedEnd + 1);
+    while(neuralQueue.length < depth && p < S.pages.length){
+      const pg = S.pages[p];
+      if(!pg) break;
+      if(p !== S.pageIdx) idx = 0;
+      while(neuralQueue.length < depth && idx < pg.units.length){
+        const nb = buildSpeechBatch(idx, pg);
+        if(!nb) break;
+        const start = idx;
+        idx = nb.endIndex + 1;
+        if(!nb.spoken.trim()){ if(p === S.pageIdx) neuralQueuedEnd = nb.endIndex; continue; }
+        if(neuralQueue.some(q => q.page === p && q.start === start)) continue;
+        const wav = neuralSynth(nb.spoken);
+        wav.catch(() => {}); /* rejection is handled when the entry is consumed */
+        neuralQueue.push({page: p, start, end: nb.endIndex, text: nb.spoken, wav});
+        if(p === S.pageIdx) neuralQueuedEnd = nb.endIndex;
+      }
+      p++;
+      idx = 0;
+    }
+  }catch(e){}
+}
+/* Fall back to the system voice when an engine can't produce audio, rather
+   than leaving the run stuck on a batch that will never play. */
+function neuralFallback(detail){
+  neuralQueue = []; neuralQueuedEnd = -1; neuralQueuedPage = -1; neuralQueuedChapter = -1;
+  toast(neuralLabel() + " failed — using the system voice." + (detail ? " (" + detail + ")" : ""));
+  S.settings.voiceURI = "auto"; saveSettings(); loadVoices(); renderNeuralVoices();
+  restartSpeech();
+}
+async function neuralSpeak(batch, g, startIdx, retry){
+  const u = batch.units && batch.units[0];
+  if(u) highlightUnit(u, u.start || 0);
+  updateStats();
+  setStatus(neuralLabel() + ": generating…");
+  let wav = null;
+  const qi = neuralQueue.findIndex(q => q.page === S.pageIdx && (q.start === startIdx || q.text === batch.spoken));
+  if(qi >= 0){
+    /* Reuse the audio that already exists, and leave the entry where it is.
+       Splicing it out here meant a pause, a seek or the tap on Play lost the
+       batch and paid for the whole inference a second time. */
+    wav = neuralQueue[qi].wav;
+  } else {
+    wav = neuralSynth(batch.spoken);
+    wav.catch(() => {}); /* rejection is surfaced by the await below */
+    neuralQueue.push({page: S.pageIdx, start: startIdx, end: batch.endIndex, text: batch.spoken, wav});
+    if(batch.endIndex > neuralQueuedEnd) neuralQueuedEnd = batch.endIndex;
+  }
+  /* Queue the batches AFTER this one BEFORE waiting on it. If prefetching only
+     happens once this batch is ready, nothing else is ever in flight while the
+     first batch synthesizes and only one worker of the pool is busy — which is
+     exactly how playback runs out of audio. */
+  neuralPrefetch(batch);
+  let blob;
+  try{ blob = await wav; }
+  catch(e){
+    if(g !== gen) return;
+    neuralFallback((e && e.message) || e);
+    return;
+  }
+  if(g !== gen) return;
+  const url = URL.createObjectURL(blob);
+  const au = new Audio(url);
+  au.playbackRate = clamp(S.settings.rate, 0.5, 4);
+  try{ au.preservesPitch = true; }catch(e){}
+  neuralAudio = au; neuralAudioUrl = url;
+  utStart = performance.now(); lastBoundaryAt = performance.now();
+  if(u) highlightUnit(u, u.start || 0);
+  /* Anchor the highlight clock to the WAV itself so position tracks the audio
+     exactly (same mechanism as the Google pieces). */
+  hlAnchor = {batch, ranges: [{start: 0, end: estSpanMs(batch.spoken)}], piece: 0, get au(){ return neuralAudio; }};
+  startHlFallback(batch, g);
+  let done = false;
+  /* Exactly one path may advance the run — a normal end, a decode error or a
+     failed play — otherwise a pause/play race silently skips a whole batch. */
+  const cleanup = () => {
+    done = true;
+    if(neuralAudio === au) neuralAudio = null;
+    if(neuralAudioUrl === url){ neuralAudioUrl = null; }
+    try{ URL.revokeObjectURL(url); }catch(e){}
+    stopHlFallback();
+  };
+  const fail = () => {
+    if(done) return;
+    cleanup();
+    if(g !== gen) return;
+    if(!retry){
+      toast(neuralLabel() + " audio failed — retrying this batch…");
+      neuralSpeak(batch, g, startIdx, true);
+      return;
+    }
+    neuralFallback();
+  };
+  au.onended = () => {
+    if(done) return;
+    cleanup();
+    /* Learn this batch's real playback speed so the estimator that drives the
+       Web Speech path and the fallback clock stays calibrated. */
+    if(batch.spoken.length > 40){
+      const ms = (performance.now() - utStart) / batch.spoken.length * Math.max(0.5, S.settings.rate);
+      if(Number.isFinite(ms) && ms > 5 && ms < 400){
+        speechMsPerCharBase = speechMsPerCharBase ? speechMsPerCharBase * 0.75 + ms * 0.25 : ms;
+      }
+    }
+    if(g !== gen) return;
+    stallRetries = 0;
+    pos.u = batch.endIndex; nextUnit();
+  };
+  au.onerror = fail;
+  updateStats(); setStatus("Reading");
+  /* If the user paused while this batch was still generating, hold the audio
+     ready instead of starting it — resumePlayback will press play. */
+  if(g === gen && !S.paused){
+    const attemptPlay = retried => {
+      au.play().catch(() => {
+        if(done || g !== gen) return;
+        /* Pause/stop raced the pending play(): hold the audio, don't skip. */
+        if(!S.playing || S.paused){ setStatus("Paused"); return; }
+        if(!retried){ setTimeout(() => attemptPlay(true), 300); return; }
+        fail();
+      });
+    };
+    attemptPlay(false);
+  }
+  else setStatus("Paused");
+  neuralPrefetch(batch);
 }
 /* ---------- Google Translate English: real Google network TTS ---------- */
 function isGoogleTranslateVoice(){ return S.settings.voiceURI === "google-translate-en"; }
@@ -2341,13 +2687,16 @@ function googleSpeak(batch, g, startIdx){
   playPiece();
   googlePrefetch(batch);
 }
-function buildSpeechBatch(startIndex){
-  const page = S.pages[S.pageIdx], first = page && page.units[startIndex];
+function buildSpeechBatch(startIndex, pg){
+  const page = pg || S.pages[S.pageIdx], first = page && page.units[startIndex];
   if(!first) return null;
   const units = [], map = [];
   /* The Google Translate endpoint returns no audio above 200 characters, so
-     that voice gets a tighter cap than the Web Speech path. */
-  const cap = isGoogleTranslateVoice() ? 200 : 240;
+     that voice gets a tighter cap than the Web Speech path. Kitten gets one
+     too, sized to a single short unit: batches are produced one quarter as
+     fast as they are played, so a long first batch is a long silence. */
+  const k = String(S.settings.voiceURI || "").startsWith("kitten:");
+  const cap = isGoogleTranslateVoice() ? 200 : (k ? unitMaxLen() + 2 : 240);
   let spoken = "", endIndex = startIndex - 1;
   for(let i = startIndex; i < page.units.length; i++){
     const unit = page.units[i];
@@ -2376,6 +2725,7 @@ function speakUnit(retryAttempt){
   highlightUnit(u, fw ? fw.s : u.start);
   updateStats();
   if(!spoken.trim()){ pos.u = batch.endIndex; setTimeout(() => { if(g === gen) nextUnit(); }, 0); return; }
+  if(isNeuralVoice()){ neuralSpeak(batch, g, pos.u); return; }
   if(isGoogleTranslateVoice()){ googleSpeak(batch, g, pos.u); return; }
   const ut = new SpeechSynthesisUtterance(spoken);
   applyVoice(ut);
@@ -2514,16 +2864,16 @@ async function chapterFinished(){
   updateTransport(); setStatus("Finished"); toast("Chapter finished.");
 }
 function togglePlay(){
-  if(!ttsOK){ toast("Speech synthesis is not available in this browser. Try Chrome or Edge."); return; }
+  if(!ttsOK && !window.PiperBridge && !window.KittenBridge){ toast("Speech synthesis is not available in this browser. Try Chrome or Edge."); return; }
   if(!S.book || !S.pages.length || !currentUnit()){ toast("Open a book or read a page first."); return; }
   if(S.playing && !S.paused){ pausePlayback(); return; }
   if(S.playing && S.paused){ resumePlayback(); return; }
   S.playing = true; S.paused = false;
-  if(cinemaAuto && !document.body.classList.contains("cinema")) cinemaOn();
   updateTransport(); restartSpeech();
 }
 function pausePlayback(){
   S.paused = true; clearTimeout(wdTimer);
+  if(neuralAudio){ try{ neuralAudio.pause(); }catch(e){} updateTransport(); setStatus("Paused"); return; }
   if(googleAudio){ try{ googleAudio.pause(); }catch(e){} updateTransport(); setStatus("Paused"); return; }
   try{ speechSynthesis.pause(); }catch(e){}
   if(!speechSynthesis.paused){ gen++; try{ speechSynthesis.cancel(); }catch(e){} S.needRespeak = true; }
@@ -2531,7 +2881,10 @@ function pausePlayback(){
 }
 function resumePlayback(){
   S.paused = false;
-  if(cinemaAuto && !document.body.classList.contains("cinema")) cinemaOn();
+  if(neuralAudio){
+    try{ neuralAudio.play().catch(() => { if(S.playing && !S.paused) restartSpeech(); }); }catch(e){ if(S.playing && !S.paused) restartSpeech(); }
+    updateTransport(); setStatus("Reading"); return;
+  }
   if(googleAudio){
     try{ googleAudio.play().catch(() => { if(S.playing && !S.paused) restartSpeech(); }); }catch(e){ if(S.playing && !S.paused) restartSpeech(); }
     updateTransport(); setStatus("Reading"); return;
@@ -2545,11 +2898,12 @@ function resumePlayback(){
 }
 function stopPlayback(opts){
   /* opts.keepCinema: the run is being moved to another chapter of the same
-     book — tear down the speech but leave the lights-off reading mode up. */
+     book — tear down the speech but leave the reading environment up. */
   const keepCinema = !!(opts && opts.keepCinema);
   gen++; clearTimeout(wdTimer);
   stopHlFallback();
   clearInterval(keepAliveTimer); keepAliveTimer = null;
+  neuralStop();
   googleStop();
   activeUtterance = null;
   try{ speechSynthesis.cancel(); }catch(e){}
@@ -2914,21 +3268,18 @@ function syncHud(){
 }
 setInterval(() => { if(document.hidden) return; syncHud(); }, 700);
 
-/* ---------- Reading environment: cinema lights-off, full screen, pop-out window ---------- */
-let cinemaMode = "tab", cinemaAuto = true, pipWin = null, popWin = null, cinemaIdleTimer = null;
+/* ---------- Reading environment: full screen, pop-out window ---------- */
+let cinemaMode = "tab", pipWin = null, popWin = null, cinemaIdleTimer = null;
 try{
   const m = localStorage.getItem("urCinemaMode");
   if(m === "tab" || m === "full" || m === "pip") cinemaMode = m;
-  cinemaAuto = localStorage.getItem("urCinemaAuto") !== "0";
 }catch(e){}
 function updateCinemaUI(){
-  const on = document.body.classList.contains("cinema");
   const pipOpen = !!(popWin && !popWin.closed) || !!(pipWin && !pipWin.closed);
-  [["btnCineTab", cinemaMode === "tab" && on], ["btnCineFull", cinemaMode === "full"], ["btnCinePip", cinemaMode === "pip" && pipOpen],
+  [["btnCineFull", cinemaMode === "full"], ["btnCinePip", cinemaMode === "pip" && pipOpen],
    ["btnCineFullBar", cinemaMode === "full"], ["btnCinePipBar", cinemaMode === "pip" && pipOpen]].forEach(([id, act]) => {
     const b = $(id); if(b) b.classList.toggle("active", !!act);
   });
-  const cb = $("cinemaAuto"); if(cb) cb.checked = cinemaAuto;
 }
 function nudgeCinemaBar(){
   document.body.classList.remove("cinema-idle");
@@ -2945,7 +3296,7 @@ function enterFullscreen(){
     try{ const r = fn.call(el); if(r && r.catch) r.catch(() => toast("Full screen was blocked.")); }
     catch(e){ toast("Full screen is not available here."); }
   }
-  else toast("Full screen is not supported in this browser — use Lights off or Pop-out instead.");
+  else toast("Full screen is not supported in this browser — use Pop-out instead.");
 }
 async function enterPip(){
   if(popWin && !popWin.closed){ try{ popWin.focus(); }catch(e){} return; }
@@ -2960,7 +3311,7 @@ async function enterPip(){
   if(popWin){ try{ popWin.focus(); }catch(e){} toast("Reading window opened — this window stays fully usable."); return; }
   /* Fallback: Document Picture-in-Picture mirror with its own transport dock */
   if(!("documentPictureInPicture" in window)){
-    toast("Pop-out was blocked — allow pop-ups for this site, or use Lights off / Full screen instead.");
+    toast("Pop-out was blocked — allow pop-ups for this site, or use Full screen instead.");
     cinemaMode = "tab"; try{ localStorage.setItem("urCinemaMode", "tab"); }catch(e){}
     document.body.classList.add("cinema"); updateCinemaUI(); return;
   }
@@ -3023,7 +3374,7 @@ async function enterPip(){
   w.addEventListener("pagehide", () => {
     pipWin = null;
     /* Only react to the user closing the window itself; a programmatic close
-       (Lights on / switching mode) already set the state we want. */
+       (Exit / switching mode) already set the state we want. */
     if(!document.body.classList.contains("cinema") || cinemaMode !== "pip"){ updateCinemaUI(); return; }
     cinemaMode = "tab"; try{ localStorage.setItem("urCinemaMode", "tab"); }catch(e){}
     updateCinemaUI();
@@ -3063,7 +3414,7 @@ function cinemaOn(mode){
     }
   }
   if(cinemaMode === "pip"){
-    /* Reading lives in its own window — keep THIS window fully usable, no lights-off. */
+    /* Reading lives in its own window — keep THIS window fully usable. */
     if(document.fullscreenElement){ try{ document.exitFullscreen(); }catch(e){} }
     document.body.classList.remove("cinema", "cinema-idle");
     enterPip();
@@ -3302,6 +3653,11 @@ function openBook(id, opts = {}){
   try{ localStorage.setItem("upr.lastBook", id); }catch(e){}
   $("docSub").textContent = book.title;
   renderPage(); switchPane("reader");
+  /* Start making the first batches now. With a neural voice selected the
+     engine is already warm, so the opening page can be waiting by the time
+     the reader presses play instead of them sitting through the first
+     inference. */
+  if(isNeuralVoice()) neuralPrefetch(null);
   if(opts.autoplay || keepReading){ S.playing = true; S.paused = false; updateTransport(); restartSpeech(); }
 }
 function loadChapter(i, opts = {}){
@@ -3311,6 +3667,7 @@ function loadChapter(i, opts = {}){
   gen++; try{ speechSynthesis.cancel(); }catch(e){}
   S.chapterIdx = i; syncWebChapter(); buildPages(); S.pageIdx = 0; pos.u = 0;
   renderPage(); saveProgress();
+  if(isNeuralVoice()) neuralPrefetch(null);
   $("readerCard").scrollIntoView({behavior:"smooth", block:"start"});
   if(wasPlaying){ S.playing = true; S.paused = false; updateTransport(); restartSpeech(); }
 }
@@ -4841,6 +5198,8 @@ function applyReaderColors(){
   card.style.setProperty("--reading-bg", bg);
   card.style.setProperty("--reading-text", text);
   $("readerTheme").value = theme;
+  /* Keep the quick buttons on the reading area in step with the dropdown. */
+  document.querySelectorAll(".theme-btn").forEach(b => b.classList.toggle("active", b.dataset.rt === theme));
   $("customReaderColors").hidden = theme !== "custom";
   $("readerBgColor").value = validColor(S.settings.readerBg) ? S.settings.readerBg : "#050505";
   $("readerTextColor").value = validColor(S.settings.readerText) ? S.settings.readerText : "#ffffff";
@@ -4953,18 +5312,223 @@ function switchPane(which){
 }
 
 /* ---------- Voices ---------- */
+/* Offline neural voices that always ship with the page: Kitten TTS Micro's
+   eight fixed voices, rendered from the bridge as soon as it parses. */
+function neuralVoiceOptions(){
+  if(!window.KittenBridge) return "";
+  const kit = KittenBridge.list();
+  if(!kit.length) return "";
+  return '<optgroup label="🐱 Kitten TTS — offline (downloaded once)">' +
+    kit.map(v => `<option value="kitten:${esc(v.id)}">🐱 ${esc(v.label)} — ${esc(v.hint)}</option>`).join("") +
+    '</optgroup>';
+}
+/* ---------- Offline neural voice picker (Voice drawer) ---------- */
+function renderNeuralVoices(){ renderKittenVoices(); renderPiperVoices(); }
+
+/* Kitten TTS ships one shared model with eight voices, so the whole grid
+   lights up together once that single download finishes. */
+function renderKittenVoices(){
+  const grid = $("kittenVoices"), st = $("kittenStatus");
+  if(!grid) return;
+  if(!window.KittenBridge){
+    if((renderKittenVoices.retry = (renderKittenVoices.retry || 0) + 1) < 40) setTimeout(renderKittenVoices, 250);
+    return;
+  }
+  const cur = String(S.settings.voiceURI || "");
+  if(!renderKittenVoices.all) renderKittenVoices.all = KittenBridge.list().slice();
+  grid.innerHTML = renderKittenVoices.all.map(v => `
+    <div class="piper-row${cur === "kitten:" + v.id ? " active" : ""}" data-kv="${esc(v.id)}" title="Free offline voice · one 41 MB model shared by all eight voices">
+      <span class="pv-g">${v.gender === "f" ? "🐱" : "🐈"}</span>
+      <div class="pv-main"><b>${esc(v.label)}</b><span>${esc(v.hint)} · offline · 41 MB</span></div>
+      <button class="pv-btn" data-kv-dl="${esc(v.id)}" title="Download the model (cached for offline use)">⬇</button>
+      <button class="pv-btn pv-del" data-kv-rm="${esc(v.id)}" title="Remove the model from storage" hidden>🗑</button>
+    </div>`).join("");
+  KittenBridge.cached().then(ok => {
+    if(!ok) return;
+    grid.querySelectorAll("[data-kv-dl]").forEach(dl => {
+      dl.classList.add("done"); dl.textContent = "✓"; dl.title = "Downloaded — works offline";
+    });
+    grid.querySelectorAll("[data-kv-rm]").forEach(rm => { rm.hidden = false; });
+    if(st && !renderKittenVoices.saidReady){ renderKittenVoices.saidReady = true; }
+  }).catch(() => {});
+  grid.onclick = async e => {
+    const rmB = e.target.closest("[data-kv-rm]");
+    if(rmB){
+      e.stopPropagation();
+      try{ await KittenBridge.remove(); }catch(err){}
+      renderKittenVoices(); toast("Kitten model removed from storage.");
+      return;
+    }
+    const dlB = e.target.closest("[data-kv-dl]");
+    if(dlB && dlB.classList.contains("done")){ e.stopPropagation(); return; }
+    const row = e.target.closest(".piper-row");
+    if(!row) return;
+    const id = row.dataset.kv;
+    if(!id) return;
+    if(!KittenBridge.has(id)){ toast("That voice is not available right now."); return; }
+    const dl = row.querySelector("[data-kv-dl]");
+    if(dl && !dl.classList.contains("done")){ dl.classList.add("busy"); dl.textContent = "…"; }
+    if(st) st.textContent = "Loading the Kitten model… first download takes a moment (it is then cached for offline use).";
+    try{
+      await KittenBridge.load(p => {
+        if(st && p && p.total && p.label) st.textContent = p.label + " " + Math.round(p.loaded * 100 / p.total) + "%";
+      });
+      S.settings.voiceURI = "kitten:" + id; saveSettings(); loadVoices(); renderNeuralVoices();
+      if(st) st.textContent = "Kitten voice ready — all eight voices now work offline.";
+      if(S.playing && !S.paused) restartSpeech();
+      toast("Kitten TTS voice ready 🐱");
+    }catch(err){
+      if(st) st.textContent = "Could not load the model: " + ((err && err.message) || err) + " — check your connection (first download only).";
+      toast("Voice download failed.");
+    } finally {
+      if(dl) dl.classList.remove("busy");
+      renderKittenVoices();
+    }
+  };
+}
+
+function renderPiperVoices(){
+  const grid = $("piperVoices"), st = $("piperStatus");
+  if(!grid) return;
+  if(!window.PiperBridge){
+    if((renderPiperVoices.retry = (renderPiperVoices.retry || 0) + 1) < 40) setTimeout(renderPiperVoices, 250);
+    return;
+  }
+  const cur = String(S.settings.voiceURI || "");
+  if(!renderPiperVoices.all) renderPiperVoices.all = PiperBridge.list().slice();
+  /* Language-first picker: one entry per language (regional variants merged),
+     defaults to the reader's language, choice is remembered */
+  const langSel = $("piperLang");
+  if(langSel && !langSel.dataset.built){
+    langSel.dataset.built = "1";
+    const fams = new Map();
+    renderPiperVoices.all.forEach(v => {
+      if(!fams.has(v.lang)) fams.set(v.lang, { name: v.langLabel.replace(/\s*\([A-Za-z]{2,3}\)\s*$/, ""), flag: v.flag || "🗣", count: 0 });
+      fams.get(v.lang).count++;
+    });
+    const opts = [...fams.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name));
+    langSel.innerHTML = `<option value="">🌐 Select your language… (${renderPiperVoices.all.length} voices)</option>` +
+      opts.map(([f, o]) => `<option value="${esc(f)}">${o.flag} ${esc(o.name)} — ${o.count} voice${o.count > 1 ? "s" : ""}</option>`).join("");
+    if(!langSel.dataset.init){
+      langSel.dataset.init = "1";
+      const saved = (() => { try{ return localStorage.getItem("upr.piperLang"); }catch(e){ return null; } })();
+      const curVoice = cur.startsWith("piper:") ? renderPiperVoices.all.find(v => v.id === cur.slice(6)) : null;
+      const guess = curVoice ? curVoice.lang : (navigator.language || "").slice(0, 2);
+      langSel.value = saved || (renderPiperVoices.all.some(v => v.lang === guess) ? guess : "");
+    }
+  }
+  const q = (($("piperSearch") || {}).value || "").trim().toLowerCase();
+  const lf = (langSel && langSel.value) || "";
+  const shown = renderPiperVoices.all.filter(v =>
+    (!lf || v.lang === lf) &&
+    (!q || (v.label + " " + v.langLabel + " " + v.id).toLowerCase().includes(q)));
+  const rows = [];
+  rows.push(`<div class="piper-row${!cur.startsWith("piper:") ? " active" : ""}" data-pv="">
+    <span class="pv-g">🗣</span>
+    <div class="pv-main"><b>System voices</b><span>The voices built into your browser (list above)</span></div>
+  </div>`);
+  shown.forEach(v => {
+    rows.push(`<div class="piper-row${cur === "piper:" + v.id ? " active" : ""}" data-pv="${esc(v.id)}" title="Free AI voice · ~${v.sizeMB} MB download, cached offline">
+      <span class="pv-g">${v.flag || "🗣"}</span>
+      <div class="pv-main"><b>${esc(v.label)}</b><span>${esc(v.langLabel)} · ${esc(v.q || "")} · ~${v.sizeMB} MB</span></div>
+      <button class="pv-btn" data-pv-dl="${esc(v.id)}" title="Download this voice (cached for offline use)">⬇</button>
+      <button class="pv-btn pv-del" data-pv-rm="${esc(v.id)}" title="Remove the downloaded model from storage" hidden>🗑</button>
+    </div>`);
+  });
+  if(!shown.length) rows.push('<p class="hint" style="padding:8px 2px">No voices match that search.</p>');
+  grid.innerHTML = rows.join("");
+  PiperBridge.cached().then(cached => {
+    cached.forEach(id => {
+      const row = grid.querySelector(`[data-pv="${CSS.escape(id)}"]`);
+      if(!row) return;
+      const dl = row.querySelector("[data-pv-dl]"), rm = row.querySelector("[data-pv-rm]");
+      if(dl){ dl.classList.add("done"); dl.textContent = "✓"; dl.title = "Downloaded — works offline"; }
+      if(rm) rm.hidden = false;
+    });
+  }).catch(() => {});
+  grid.onclick = async e => {
+    const rmB = e.target.closest("[data-pv-rm]");
+    if(rmB){
+      e.stopPropagation();
+      try{ await PiperBridge.remove(rmB.dataset.pvRm); }catch(err){}
+      renderPiperVoices(); toast("Voice model removed from storage.");
+      return;
+    }
+    const dlB = e.target.closest("[data-pv-dl]");
+    if(dlB && dlB.classList.contains("done")){ e.stopPropagation(); return; }
+    const row = e.target.closest(".piper-row");
+    if(!row) return;
+    const id = row.dataset.pv;
+    if(!id){  /* "System voices" chip */
+      if(cur.startsWith("piper:")){
+        S.settings.voiceURI = "auto"; saveSettings(); loadVoices(); renderNeuralVoices();
+        if(S.playing && !S.paused) restartSpeech();
+      }
+      return;
+    }
+    if(!PiperBridge.has(id)){ toast("That voice is not available right now."); return; }
+    const dl = row.querySelector("[data-pv-dl]");
+    if(dl && !dl.classList.contains("done")){ dl.classList.add("busy"); dl.textContent = "…"; }
+    if(st) st.textContent = "Loading voice… first download takes a moment (model is then cached for offline use).";
+    try{
+      await PiperBridge.load(id, p => {
+        if(st && p && p.total) st.textContent = "Downloading voice… " + Math.round(p.loaded * 100 / p.total) + "%";
+      });
+      S.settings.voiceURI = "piper:" + id; saveSettings(); loadVoices(); renderNeuralVoices();
+      if(st) st.textContent = "AI voice ready — it now works even offline.";
+      if(S.playing && !S.paused) restartSpeech();
+      toast("Piper voice ready 🤖");
+    }catch(err){
+      if(st) st.textContent = "Could not load that voice: " + ((err && err.message) || err) + " — check your connection (first download only).";
+      toast("Voice download failed.");
+    } finally {
+      if(dl) dl.classList.remove("busy");
+      renderPiperVoices();
+    }
+  };
+  /* Voice search + language filter */
+  const srch = $("piperSearch");
+  if(srch && !srch.dataset.wired){ srch.dataset.wired = "1"; srch.oninput = () => renderPiperVoices(); }
+  if(langSel && !langSel.dataset.wired){
+    langSel.dataset.wired = "1";
+    langSel.onchange = () => { try{ localStorage.setItem("upr.piperLang", langSel.value); }catch(e){} renderPiperVoices(); };
+  }
+}
+
 function loadVoices(){
-  if(!ttsOK) return;
-  voices = speechSynthesis.getVoices();
+  if(ttsOK) voices = speechSynthesis.getVoices();
   const sel = $("voiceSelect");
+  if(!sel) return;
   /* Render even before the system voice list arrives: the Google Translate
-     voice is a network voice and needs no local voices to work. */
+     voice is a network voice and needs no local voices to work, and the
+     offline neural engines carry their own catalogues. */
   sel.innerHTML = '<option value="auto">Auto — match language</option>' +
     '<option value="google-translate-en">🌟 Google Translate English (continuous)</option>' +
+    neuralVoiceOptions() +
     (voices.length ? voices.slice().sort((a,b) => a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name))
       .map(v => `<option value="${esc(v.voiceURI)}">${esc(v.name)} — ${esc(v.lang)}${v.default ? " • default" : ""}</option>`).join("") : "");
-  sel.value = S.settings.voiceURI;
-  if(sel.value !== S.settings.voiceURI){ sel.value = "auto"; }
+  /* Piper ships 200+ voices, far too many for a dropdown: show only the one
+   that is actually selected — the complete picker is the grid below. */
+  const cur = String(S.settings.voiceURI || "auto");
+  let nOpt = sel.querySelector("option[data-neural]");
+  if(cur.startsWith("piper:")){
+    if(!nOpt){
+      nOpt = document.createElement("option");
+      nOpt.setAttribute("data-neural", "1");
+      sel.insertBefore(nOpt, sel.options[1] || null);
+    }
+    const rec = window.PiperBridge ? PiperBridge.list().find(v => v.id === cur.slice(6)) : null;
+    nOpt.value = cur;
+    nOpt.textContent = "🤖 Piper — " + (rec ? rec.label : cur.slice(6));
+  } else if(nOpt) nOpt.remove();
+  sel.value = cur;
+  if(sel.value !== cur){ sel.value = "auto"; }
+  /* The engine bridges are deferred modules — re-render briefly until both
+     have published themselves so the offline voices are never missing. */
+  if((!window.KittenBridge || !window.PiperBridge) && (loadVoices.retries || 0) < 12){
+    loadVoices.retries = (loadVoices.retries || 0) + 1;
+    setTimeout(loadVoices, 250);
+  }
 }
 
 /* ---------- Seed library ---------- */
@@ -5119,12 +5683,14 @@ function init(){
   renderRules();
   initGender(); renderGender();
   loadVoices();
+  renderNeuralVoices();
+  if(isNeuralVoice()) neuralWarmUp();
   if(ttsOK) speechSynthesis.onvoiceschanged = loadVoices;
 
   let last = null;
   try{ last = localStorage.getItem("upr.lastBook"); }catch(e){}
   /* A pop-out reading window links back here with ?read=<book id> — open that book,
-     hydrate IndexedDB texts first, then restore the lights-off environment. */
+     hydrate IndexedDB texts first, then restore the reading environment. */
   const urlParams = new URLSearchParams(location.search);
   const readId = urlParams.get("read");
   if(cinemaMode === "pip" && window.opener){ cinemaMode = "tab"; try{ localStorage.setItem("urCinemaMode", "tab"); }catch(e){} }
@@ -5132,7 +5698,7 @@ function init(){
     const target = (readId && library.find(b => b.id === readId)) || library.find(b => b.id === last) || library[0];
     if(target) openBook(target.id);
     else switchPane("reader");
-    if(readId && (urlParams.get("env") || cinemaAuto) && !document.body.classList.contains("cinema")) cinemaOn();
+    if(readId && urlParams.get("env") && !document.body.classList.contains("cinema")) cinemaOn();
     updateTransport(); setStatus("Ready");
   });
 
@@ -5316,17 +5882,12 @@ function init(){
   $("btnPages").onclick = () => openDrawer("Pages");
   $("btnSettings").onclick = () => openDrawer("Voice");
 
-  /* Reading environment: lights-off / full screen / pop-out */
-  $("btnCineTab").onclick = () => { if(cinemaMode === "tab" && document.body.classList.contains("cinema")) cinemaOff(); else cinemaOn("tab"); };
+  /* Reading environment: full screen / pop-out */
   $("btnCineFull").onclick = () => cinemaOn("full");
   $("btnCinePip").onclick = () => cinemaOn("pip");
   $("btnCinemaExit").onclick = cinemaOff;
   $("btnCineFullBar").onclick = () => cinemaOn("full");
   $("btnCinePipBar").onclick = () => cinemaOn("pip");
-  $("cinemaAuto").onchange = e => {
-    cinemaAuto = e.target.checked;
-    try{ localStorage.setItem("urCinemaAuto", cinemaAuto ? "1" : "0"); }catch(_){}
-  };
   updateCinemaUI(); syncHud();
 
   /* Footer */
@@ -5357,15 +5918,26 @@ function init(){
   });
 
   /* Voice & appearance */
-  $("voiceSelect").onchange = e => { voiceFallbackURI = ""; lockedVoiceURI = ""; S.settings.voiceURI = e.target.value; saveSettings(); if(S.playing && !S.paused) restartSpeech(); };
+  $("voiceSelect").onchange = e => {
+    voiceFallbackURI = ""; lockedVoiceURI = "";
+    const wasK = String(S.settings.voiceURI || "").startsWith("kitten:");
+    S.settings.voiceURI = e.target.value;
+    const nowK = String(S.settings.voiceURI || "").startsWith("kitten:");
+    saveSettings(); renderNeuralVoices();
+    if(wasK !== nowK){ rebuildUnitsForVoice(); renderPage(); }
+    if(isNeuralVoice()) neuralWarmUp();
+    if(S.playing && !S.paused) restartSpeech();
+  };
   $("speechLang").onchange = e => { voiceFallbackURI = ""; S.settings.speechLang = e.target.value; saveSettings(); if(S.playing && !S.paused) restartSpeech(); };
-  /* Google's engine is one streaming audio element: push a speed change to it
-     straight away so the voice and the highlight following its clock change
-     together instead of at the next restart. Returns false when the current
-     voice needs the usual restart. */
+  /* Google's engine is one streaming audio element and the offline neural
+     voices each play a WAV blob: push a speed change to them straight away so
+     the voice and the highlight following its clock change together instead of
+     at the next restart. Returns false when the current voice needs the usual
+     restart (the Web Speech path). */
   function pushLiveGoogleRate(){
-    if(!googleAudio) return false;
-    try{ googleAudio.playbackRate = clamp(S.settings.rate, 0.5, 4) * 1.1; }catch(e){}
+    const live = neuralAudio || googleAudio;
+    if(!live) return false;
+    try{ live.playbackRate = clamp(S.settings.rate, 0.5, 4) * (googleAudio ? 1.1 : 1); }catch(e){}
     return true;
   }
   $("rateRange").oninput = e => { S.settings.rate = +e.target.value; saveSettings(); applyAppearance(); updateStats(); };
@@ -5383,6 +5955,9 @@ function init(){
     saveSettings(); applyAppearance(); toast("Appearance reset.");
   };
   $("readerTheme").onchange = e => { S.settings.readerTheme = e.target.value; saveSettings(); applyReaderColors(); };
+  document.querySelectorAll(".theme-btn").forEach(b => {
+    b.onclick = () => { S.settings.readerTheme = b.dataset.rt; saveSettings(); applyReaderColors(); };
+  });
   $("readerBgColor").oninput = e => { S.settings.readerBg = e.target.value; saveSettings(); applyReaderColors(); };
   $("readerTextColor").oninput = e => { S.settings.readerText = e.target.value; saveSettings(); applyReaderColors(); };
   $("ambientMusic").onchange = e => {
