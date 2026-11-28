@@ -140,18 +140,32 @@ function kittenWav(samples, sampleRate){
   const n = samples.length;
   let peak = 0;
   for(let i = 0; i < n; i++){ const v = samples[i] < 0 ? -samples[i] : samples[i]; if(v > peak) peak = v; }
+  /* The model pads every chunk with silence, and the worker only trims the
+     tail when a clip is longer than a second. Left in, that padding is a beat
+     of dead air after every sentence — it makes the voice sound slower than
+     the requested pace and eats the buffer playback depends on. Keep a short
+     natural pause instead. */
+  const thr = Math.max(0.004, peak * 0.02);
+  let a = 0, b = n;
+  while(a < b && Math.abs(samples[a]) < thr) a++;
+  while(b > a && Math.abs(samples[b - 1]) < thr) b--;
+  if(b > a){
+    a = Math.max(0, a - Math.round(sampleRate * 0.02));
+    b = Math.min(n, b + Math.round(sampleRate * 0.06));
+  } else { a = 0; b = n; }
+  const len = b - a;
   const gain = peak > 1 ? 0.95 / peak : 1;
-  const bytes = new ArrayBuffer(44 + n * 2);
+  const bytes = new ArrayBuffer(44 + len * 2);
   const dv = new DataView(bytes);
   const str = (off, s) => { for(let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i)); };
-  str(0, "RIFF"); dv.setUint32(4, 36 + n * 2, true); str(8, "WAVE");
+  str(0, "RIFF"); dv.setUint32(4, 36 + len * 2, true); str(8, "WAVE");
   str(12, "fmt "); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true);
   dv.setUint16(22, 1, true); dv.setUint32(24, sampleRate, true);
   dv.setUint32(28, sampleRate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
-  str(36, "data"); dv.setUint32(40, n * 2, true);
+  str(36, "data"); dv.setUint32(40, len * 2, true);
   let off = 44;
-  for(let i = 0; i < n; i++){
-    let v = samples[i] * gain;
+  for(let i = 0; i < len; i++){
+    let v = samples[a + i] * gain;
     if(v > 1) v = 1; else if(v < -1) v = -1;
     dv.setInt16(off, v < 0 ? v * 0x8000 : v * 0x7fff, true);
     off += 2;

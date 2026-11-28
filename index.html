@@ -16,7 +16,7 @@
      they publish window.KittenBridge / window.PiperBridge once parsed, and the
      UI retries until they appear. -->
 <script type="module" src="js/piper.js?v=1"></script>
-<script type="module" src="js/kitten.js?v=10"></script>
+<script type="module" src="js/kitten.js?v=11"></script>
 <link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!-- CJK / Urdu / Arabic fonts are heavy: load them without blocking first paint -->
 <link href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400..700&family=Noto+Serif+SC:wght@400;600&family=Noto+Sans+JP:wght@400;500;700&family=Amiri:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -2321,7 +2321,19 @@ function neuralVoiceId(){ return String(S.settings.voiceURI || "").split(":").sl
 function neuralLabel(){ return isPiperVoice() ? "Piper" : "Kitten TTS"; }
 let neuralAudio = null, neuralAudioUrl = null;
 let neuralQueue = [], neuralQueuedEnd = -1, neuralQueuedPage = -1, neuralQueuedChapter = -1;
+let neuralQueueKey = "";
 let neuralPrefetchWaiting = false;
+/* Audio in the queue is only valid for the text, voice and pace it was made
+   for. Chapter changes rebuild the text; a Kitten pace change changes the WAV
+   itself (speed is baked in), so both invalidate every waiting batch. */
+function neuralQueueSync(){
+  const chIdx = S.book ? S.chapterIdx : -1;
+  const qk = isKittenVoice() ? "k" + kittenPace() : (isPiperVoice() ? "p" + neuralVoiceId() : "x");
+  if(neuralQueuedChapter === chIdx && neuralQueueKey === qk) return;
+  neuralQueue = []; neuralQueuedEnd = -1;
+  if(isKittenVoice() && window.KittenBridge && KittenBridge.cancel) KittenBridge.cancel();
+  neuralQueuedChapter = chIdx; neuralQueueKey = qk;
+}
 function neuralStop(){
   if(neuralAudio){
     const a = neuralAudio; neuralAudio = null;
@@ -2335,22 +2347,30 @@ function neuralStop(){
      charged the whole inference again, which is where both the slow start and
      the long silences came from. They only go stale when the page does. The
      queue now reaches a page or two ahead, so a page turn alone no longer
-     invalidates it — only leaving the chapter does. */
-  const chIdx = S.book ? S.chapterIdx : -1;
-  if(neuralQueuedChapter !== chIdx){
-    neuralQueue = []; neuralQueuedEnd = -1;
-    /* Text from another chapter is wanted by nobody; let the pool have the
-       slots back instead of finishing synthesis nobody will play. */
-    if(isKittenVoice() && window.KittenBridge && KittenBridge.cancel) KittenBridge.cancel();
-  }
+     invalidates it — only leaving the chapter, or changing the voice/pace. */
+  neuralQueueSync();
   neuralQueuedPage = S.pageIdx;
-  neuralQueuedChapter = chIdx;
 }
+/* Kitten's model takes a speed input of its own, and asking it to speak faster
+   is strictly better than stretching the WAV with playbackRate: the audio gets
+   shorter *and* the inference gets cheaper (measured: 160 chars at speed 1.6
+   took 83 ms/char against 259 at speed 1). That is the difference between the
+   pool keeping up at 1.2x and falling behind.
+   Kitten's natural pace is also slow — about 112 wpm, where the Google voice
+   sits near 150 — so the setting is scaled by KITTEN_PACE to land on a normal
+   reading speed rather than a slow one. */
+const KITTEN_PACE = 1.3;
+/* The pace the reader asked for, expressed as a multiple of Kitten's natural
+   speed. The model can do 0.5–1.8 of it directly; anything beyond that is left
+   to the element's playbackRate, so the setting keeps its full range. */
+function kittenPace(){ return clamp(S.settings.rate * KITTEN_PACE, 0.5, 4); }
+function kittenSynthSpeed(){ return clamp(kittenPace(), 0.5, 1.8); }
+function kittenPlaybackRate(){ return clamp(kittenPace() / kittenSynthSpeed(), 0.5, 4); }
 function neuralSynth(text){
   if(isPiperVoice()) return window.PiperBridge.speak(text, neuralVoiceId());
-  /* Speed stays at 1.0 and the element's playbackRate carries the setting —
-     same calibration and live-rate path as the other engines. */
-  return window.KittenBridge.speak(text, neuralVoiceId(), 1);
+  /* Speed is baked into the WAV, so playbackRate below is only the remainder
+     (1.0 for rates the model handles). */
+  return window.KittenBridge.speak(text, neuralVoiceId(), kittenSynthSpeed());
 }
 /* Bring the engine up before the first tap so a ~60 MB Piper model or the
    41 MB Kitten model isn't prepared while the user waits on "generating…". */
@@ -2419,14 +2439,10 @@ function neuralPrefetch(batch){
     }
     const page = S.pages[S.pageIdx];
     if(!page) return;
-    /* A new chapter rebuilt the pages, so every queued batch belongs to text
-       that no longer exists — drop it before it can be handed to playback. */
-    const chIdx = S.book ? S.chapterIdx : -1;
-    if(neuralQueuedChapter !== chIdx){
-      neuralQueue = []; neuralQueuedEnd = -1;
-      if(isKittenVoice() && window.KittenBridge && KittenBridge.cancel) KittenBridge.cancel();
-      neuralQueuedChapter = chIdx;
-    }
+    /* A new chapter rebuilt the pages and a new pace changes the WAV, so every
+       queued batch belongs to audio that no longer applies — drop it before it
+       can be handed to playback. */
+    neuralQueueSync();
     /* Batches from pages the reader has already left are spent. Entries for
        pages still ahead are exactly what the next page turn will ask for, so
        they stay — that is what stops every turn from starting cold. */
@@ -2467,7 +2483,7 @@ function neuralPrefetch(batch){
 /* Fall back to the system voice when an engine can't produce audio, rather
    than leaving the run stuck on a batch that will never play. */
 function neuralFallback(detail){
-  neuralQueue = []; neuralQueuedEnd = -1; neuralQueuedPage = -1; neuralQueuedChapter = -1;
+  neuralQueue = []; neuralQueuedEnd = -1; neuralQueuedPage = -1; neuralQueuedChapter = -1; neuralQueueKey = "";
   toast(neuralLabel() + " failed — using the system voice." + (detail ? " (" + detail + ")" : ""));
   S.settings.voiceURI = "auto"; saveSettings(); loadVoices(); renderNeuralVoices();
   restartSpeech();
@@ -2512,7 +2528,10 @@ async function neuralSpeak(batch, g, startIdx, retry){
   if(g !== gen) return;
   const url = URL.createObjectURL(blob);
   const au = new Audio(url);
-  au.playbackRate = clamp(S.settings.rate, 0.5, 4);
+  /* Kitten's WAV already carries the requested pace; only the part of the rate
+     the model cannot do (below 0.5 or above 1.8) is left for the element. Piper
+     keeps the old behaviour: its WAV is always speed 1. */
+  au.playbackRate = isKittenVoice() ? kittenPlaybackRate() : clamp(S.settings.rate, 0.5, 4);
   try{ au.preservesPitch = true; }catch(e){}
   neuralAudio = au; neuralAudioUrl = url;
   utStart = performance.now(); lastBoundaryAt = performance.now();
@@ -2548,7 +2567,10 @@ async function neuralSpeak(batch, g, startIdx, retry){
     /* Learn this batch's real playback speed so the estimator that drives the
        Web Speech path and the fallback clock stays calibrated. */
     if(batch.spoken.length > 40){
-      const ms = (performance.now() - utStart) / batch.spoken.length * Math.max(0.5, S.settings.rate);
+      /* Kitten's WAV was made at the calibrated pace, so the measurement is
+         normalised by that too — otherwise every estimate would run 30% fast. */
+      const pace = isKittenVoice() ? Math.max(0.5, S.settings.rate * KITTEN_PACE) : Math.max(0.5, S.settings.rate);
+      const ms = (performance.now() - utStart) / batch.spoken.length * pace;
       if(Number.isFinite(ms) && ms > 5 && ms < 400){
         speechMsPerCharBase = speechMsPerCharBase ? speechMsPerCharBase * 0.75 + ms * 0.25 : ms;
       }
@@ -2645,7 +2667,6 @@ function googleSpeak(batch, g, startIdx){
   for(const t of pieces){ const end = cum + estSpanMs(t); ranges.push({start: cum, end}); cum = end; }
   hlAnchor = {batch, ranges, piece: 0, get au(){ return googleAudio; }};
   startHlFallback(batch, g);
-  let idx = 0;
   const finish = () => {
     stopHlFallback();
     if(batch.spoken.length > 40){
@@ -2660,48 +2681,61 @@ function googleSpeak(batch, g, startIdx){
     stallRetries = 0;
     pos.u = batch.endIndex; nextUnit();
   };
-  const playAu = au => {
+  /* One failed fragment must never change the voice: a prefetched element can
+     fail before it has data (a burst of requests gets throttled) while the
+     endpoint is perfectly fine. Retry the same fragment with a fresh element,
+     and if it still fails skip only that fragment and keep reading with Google. */
+  const failedPiece = (i, retry) => {
+    if(g !== gen) return;
+    if(!retry){
+      setTimeout(() => {
+        if(g !== gen) return;
+        if(!S.playing || S.paused){ setStatus("Paused"); return; }
+        playPieceAt(i, true);
+      }, 400);
+      return;
+    }
+    toast("Google Translate skipped a fragment — still reading with Google.");
+    playPieceAt(i + 1, false);
+  };
+  const playAu = (au, i, retry) => {
     googleAudio = au;
-    au.onended = () => { if(googleAudio !== au) return; googleAudio = null; playPiece(); };
+    au.onended = () => { if(googleAudio !== au) return; googleAudio = null; playPieceAt(i + 1, false); };
     au.onerror = () => {
       if(googleAudio !== au) return;
       googleAudio = null;
       if(g !== gen) return;
-      toast("Google Translate voice failed — using the system voice.");
-      S.settings.voiceURI = "auto"; saveSettings(); loadVoices();
-      restartSpeech();
+      failedPiece(i, retry);
     };
     if(g === gen && S.playing && !S.paused){
-      const attemptPlay = retried => {
+      const attemptPlay = tries => {
         au.play().catch(() => {
           if(googleAudio !== au || g !== gen) return;
           /* A pause/stop raced the pending play(): hold the piece instead of
              silently skipping its text (the old code advanced to the next). */
           if(!S.playing || S.paused){ setStatus("Paused"); return; }
-          if(!retried){ setTimeout(() => attemptPlay(true), 300); return; }
+          if(tries < 2){ setTimeout(() => attemptPlay(tries + 1), 300); return; }
           googleAudio = null;
-          toast("Google Translate voice failed — using the system voice.");
-          S.settings.voiceURI = "auto"; saveSettings(); loadVoices();
-          restartSpeech();
+          failedPiece(i, retry);
         });
       };
-      attemptPlay(false);
+      attemptPlay(0);
     } else setStatus("Paused");
   };
-  const playPiece = () => {
+  const playPieceAt = (i, retry) => {
     if(g !== gen) return;
-    if(idx >= pieces.length){ finish(); return; }
-    const au = (idx === 0 && firstAu) ? firstAu : new Audio(googleTtsUrl(pieces[idx]));
-    idx++;
-    if(hlAnchor) hlAnchor.piece = idx - 1;
+    if(i >= pieces.length){ finish(); return; }
+    /* A prefetched element that errored is useless — make a fresh one. */
+    const au = (i === 0 && !retry && firstAu && !firstAu.error) ? firstAu : new Audio(googleTtsUrl(pieces[i]));
+    if(hlAnchor) hlAnchor.piece = i;
     /* Read Aloud's Google engine plays at rate × rateAdjust(1.1) — Google's
        default pace sits ~10% slow, so the setting matches the other voices. */
     au.playbackRate = clamp(S.settings.rate, 0.5, 4) * 1.1;
     try{ au.preservesPitch = true; }catch(e){}
-    playAu(au);
+    playAu(au, i, retry);
   };
   setStatus("Reading");
-  playPiece();
+  playPieceAt(0, false);
   googlePrefetch(batch);
 }
 function buildSpeechBatch(startIndex, pg){
@@ -5952,6 +5986,9 @@ function init(){
      at the next restart. Returns false when the current voice needs the usual
      restart (the Web Speech path). */
   function pushLiveGoogleRate(){
+    /* Kitten bakes the pace into the WAV, so a live playbackRate change would
+       double-apply it — that voice restarts and re-synthesizes instead. */
+    if(isKittenVoice()) return false;
     const live = neuralAudio || googleAudio;
     if(!live) return false;
     try{ live.playbackRate = clamp(S.settings.rate, 0.5, 4) * (googleAudio ? 1.1 : 1); }catch(e){}
